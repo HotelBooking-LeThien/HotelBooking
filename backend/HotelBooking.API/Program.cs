@@ -9,6 +9,7 @@ using System.Threading.RateLimiting;
 
 using HotelBooking.API.Data;
 using HotelBooking.API.Models;
+
 using PayOS;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -20,21 +21,7 @@ using Microsoft.IdentityModel.Tokens;
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
-// 1. MÔI TRƯỜNG CHẠY
-// ==========================================
-//
-// Development:
-// - Lập trình trên localhost
-// - Có OpenAPI
-// - Có thể tạo Admin mặc định
-//
-// Testing:
-// - Kiểm thử qua Cloudflare Tunnel
-// - Không mở OpenAPI
-// - Không tự tạo Admin
-//
-// Production:
-// - Dành cho triển khai chính thức
+// 1. MÔI TRƯỜNG
 // ==========================================
 
 bool isDevelopment =
@@ -44,21 +31,16 @@ bool isTesting =
     builder.Environment.IsEnvironment("Testing");
 
 // ==========================================
-// 2. CẤU HÌNH USER SECRETS CHO TESTING
+// 2. USER SECRETS CHO TESTING
 // ==========================================
+
+// Development tự tải User Secrets theo
+// cấu hình ASP.NET Core.
 //
-// Mặc định, User Secrets thường được tải
-// tự động trong môi trường Development.
+// Testing được nạp thủ công khi chạy
+// thử trên máy tính cá nhân.
 //
-// Testing sẽ nạp tường minh User Secrets
-// từ project Backend hiện tại.
-//
-// Chỉ sử dụng cách này khi chạy thử
-// trên máy tính cá nhân.
-//
-// Nạp lại biến môi trường sau User Secrets
-// để biến môi trường được ưu tiên hơn.
-// ==========================================
+// Production dùng environment variables.
 
 if (isTesting)
 {
@@ -66,11 +48,12 @@ if (isTesting)
         HotelBookingDbContext
     >(optional: true);
 
+    // Đảm bảo biến môi trường được ưu tiên.
     builder.Configuration.AddEnvironmentVariables();
 }
 
 // ==========================================
-// 3. CONTROLLERS VÀ OPENAPI
+// 3. CONTROLLERS + OPENAPI
 // ==========================================
 
 builder.Services.AddControllers();
@@ -78,41 +61,85 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 // ==========================================
-// 4. KẾT NỐI SQL SERVER
+// 4. DATABASE: SQL SERVER / POSTGRESQL
 // ==========================================
 
-var connectionString = builder.Configuration
-    .GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException(
-        "Thiếu DefaultConnection."
+// Nếu không khai báo Database:Provider,
+// giữ nguyên hành vi cũ: SQL Server.
+//
+// Trên Render sẽ cấu hình:
+// Database__Provider = PostgreSQL
+
+string databaseProvider = (
+    builder.Configuration["Database:Provider"]
+    ?? "SqlServer"
+).Trim();
+
+// Connection string lấy từ:
+//
+// ConnectionStrings:DefaultConnection
+//
+// Tương ứng environment variable:
+// ConnectionStrings__DefaultConnection
+//
+// Tuyệt đối không ghi mật khẩu Neon
+// trực tiếp vào mã nguồn.
+
+string connectionString =
+    builder.Configuration.GetConnectionString(
+        "DefaultConnection"
+    ) ?? throw new InvalidOperationException(
+        "Thiếu ConnectionStrings:DefaultConnection."
     );
 
-builder.Services.AddDbContext<HotelBookingDbContext>(
-    options =>
-        options.UseSqlServer(connectionString)
-);
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string không được để trống."
+    );
+}
+
+if (databaseProvider.Equals(
+    "PostgreSQL",
+    StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<
+        HotelBookingDbContext
+    >(options =>
+    {
+        options.UseNpgsql(connectionString);
+    });
+}
+else if (databaseProvider.Equals(
+    "SqlServer",
+    StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<
+        HotelBookingDbContext
+    >(options =>
+    {
+        options.UseSqlServer(connectionString);
+    });
+}
+else
+{
+    throw new InvalidOperationException(
+        "Database:Provider chỉ chấp nhận " +
+        "SqlServer hoặc PostgreSQL."
+    );
+}
 
 // ==========================================
 // 5. PAYOS SDK 2.x
 // ==========================================
-//
-// Không ghi API Key trực tiếp vào code.
-//
-// Development / Testing:
-// Có thể đọc từ User Secrets.
-//
-// Production:
-// Nên dùng biến môi trường hoặc hệ thống
-// quản lý bí mật phù hợp.
-// ==========================================
 
-var payosClientId =
+string? payosClientId =
     builder.Configuration["PAYOS_CLIENT_ID"];
 
-var payosApiKey =
+string? payosApiKey =
     builder.Configuration["PAYOS_API_KEY"];
 
-var payosChecksumKey =
+string? payosChecksumKey =
     builder.Configuration["PAYOS_CHECKSUM_KEY"];
 
 bool hasAnyPayosKey =
@@ -146,7 +173,7 @@ if (hasAllPayosKeys)
 }
 
 // ==========================================
-// 6. BĂM MẬT KHẨU NGƯỜI DÙNG
+// 6. PASSWORD HASHER
 // ==========================================
 
 builder.Services.AddScoped<
@@ -155,22 +182,22 @@ builder.Services.AddScoped<
 >();
 
 // ==========================================
-// 7. CẤU HÌNH JWT
+// 7. JWT CONFIGURATION
 // ==========================================
 
-var jwtKey =
+string jwtKey =
     builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException(
         "Thiếu Jwt:Key."
     );
 
-var jwtIssuer =
+string jwtIssuer =
     builder.Configuration["Jwt:Issuer"]
     ?? throw new InvalidOperationException(
         "Thiếu Jwt:Issuer."
     );
 
-var jwtAudience =
+string jwtAudience =
     builder.Configuration["Jwt:Audience"]
     ?? throw new InvalidOperationException(
         "Thiếu Jwt:Audience."
@@ -184,7 +211,7 @@ if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
 }
 
 // ==========================================
-// 8. XÁC THỰC JWT
+// 8. JWT AUTHENTICATION
 // ==========================================
 
 builder.Services
@@ -205,14 +232,12 @@ builder.Services
                 ValidAudience = jwtAudience,
 
                 ValidateIssuerSigningKey = true,
-
                 IssuerSigningKey =
                     new SymmetricSecurityKey(
                         Encoding.UTF8.GetBytes(jwtKey)
                     ),
 
                 ValidateLifetime = true,
-
                 RequireExpirationTime = true,
 
                 ClockSkew =
@@ -225,9 +250,12 @@ builder.Services
                     ClaimTypes.Role
             };
 
-        // ==================================
-        // KIỂM TRA TÀI KHOẢN KHI JWT HỢP LỆ
-        // ==================================
+        // Sau khi xác thực chữ ký JWT,
+        // kiểm tra tài khoản thật trong DB.
+        //
+        // Không cho phép tài khoản bị khóa
+        // hoặc bị thay đổi vai trò tiếp tục
+        // dùng JWT cũ.
 
         options.Events = new JwtBearerEvents
         {
@@ -245,24 +273,20 @@ builder.Services
 
                 if (!int.TryParse(
                     userIdValue,
-                    out int userId
-                ))
+                    out int userId))
                 {
                     context.Fail(
                         "JWT không có ID tài khoản hợp lệ."
                     );
-
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(
-                    tokenRole
-                ))
+                    tokenRole))
                 {
                     context.Fail(
                         "JWT không có vai trò hợp lệ."
                     );
-
                     return;
                 }
 
@@ -290,7 +314,6 @@ builder.Services
                     context.Fail(
                         "Tài khoản không tồn tại."
                     );
-
                     return;
                 }
 
@@ -299,7 +322,6 @@ builder.Services
                     context.Fail(
                         "Tài khoản đã bị khóa."
                     );
-
                     return;
                 }
 
@@ -309,7 +331,6 @@ builder.Services
                         "Vai trò tài khoản đã thay đổi. " +
                         "Vui lòng đăng nhập lại."
                     );
-
                     return;
                 }
 
@@ -320,7 +341,6 @@ builder.Services
                     context.Fail(
                         "Vai trò tài khoản không hợp lệ."
                     );
-
                     return;
                 }
             }
@@ -328,29 +348,30 @@ builder.Services
     });
 
 // ==========================================
-// 9. PHÂN QUYỀN
+// 9. AUTHORIZATION
 // ==========================================
 
 builder.Services.AddAuthorization();
 
 // ==========================================
-// 10. CORS CHO REACT
+// 10. CORS FRONTEND
 // ==========================================
+
+// Giữ localhost cho phát triển.
 //
-// Frontend:PublicUrl có thể là:
-// https://abc.trycloudflare.com
+// Thêm Cloudflare Pages chính thức.
 //
-// Chỉ thêm một origin HTTPS cụ thể.
-//
-// Không sử dụng AllowAnyOrigin().
-// ==========================================
+// Frontend:PublicUrl vẫn hỗ trợ
+// frontend URL tùy chỉnh, ví dụ Tunnel.
 
 var allowedOrigins = new List<string>
 {
     "http://localhost:5173",
     "http://localhost:4173",
     "http://127.0.0.1:5173",
-    "http://127.0.0.1:4173"
+    "http://127.0.0.1:4173",
+
+    "https://hotelbooking-2ii.pages.dev"
 };
 
 string? frontendPublicUrl =
@@ -411,19 +432,15 @@ builder.Services.AddCors(options =>
 // ==========================================
 // 11. RATE LIMITING
 // ==========================================
+
+// Giữ chính sách cũ:
+// BookingPublic = 5 requests / IP / phút.
 //
-// Giữ nguyên:
-// 5 yêu cầu / IP / phút
-// Chính sách: BookingPublic
+// Chỉ tin CF-Connecting-IP trong Testing
+// và request thực sự đến từ loopback.
 //
-// Trong Testing, khi Backend chỉ lắng nghe
-// trên 127.0.0.1 và request đến từ
-// cloudflared chạy cục bộ, có thể lấy
-// CF-Connecting-IP để phân biệt người dùng.
-//
-// Không tin header này nếu request không
-// đến từ địa chỉ loopback.
-// ==========================================
+// Production không tự tin các header IP
+// do client cung cấp.
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -450,14 +467,10 @@ builder.Services.AddRateLimiter(options =>
                         "CF-Connecting-IP"
                     ].ToString().Trim();
 
-                // Chỉ nhận một địa chỉ IP hợp lệ,
-                // không nhận chuỗi nhiều địa chỉ.
-
                 if (!forwardedIp.Contains(',') &&
                     IPAddress.TryParse(
                         forwardedIp,
-                        out IPAddress? parsedIp
-                    ))
+                        out IPAddress? parsedIp))
                 {
                     clientIp = parsedIp.ToString();
                 }
@@ -508,19 +521,25 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // ==========================================
-// 12. KHỞI TẠO ỨNG DỤNG
+// 12. BUILD APPLICATION
 // ==========================================
 
 var app = builder.Build();
 
 // ==========================================
-// 13. CHỈ MÔI TRƯỜNG DEVELOPMENT
+// 13. DEVELOPMENT ONLY
 // ==========================================
+
+// Chỉ Development:
+// - MapOpenApi
+// - Tùy chọn tạo Admin mặc định
 //
-// Testing và Production sẽ không:
-// - Công khai OpenAPI qua MapOpenApi
-// - Tự động seed tài khoản Admin
-// ==========================================
+// Production / Testing:
+// - Không tự tạo Admin
+// - Không công khai OpenAPI
+//
+// Không tự động EnsureCreated/Migrate
+// khi Backend khởi động.
 
 if (app.Environment.IsDevelopment())
 {
@@ -539,17 +558,17 @@ if (app.Environment.IsDevelopment())
             IPasswordHasher<User>
         >();
 
-    var adminEmail =
+    string? adminEmail =
         app.Configuration[
             "AdminSeed:Email"
         ]?.Trim().ToLowerInvariant();
 
-    var adminName =
+    string? adminName =
         app.Configuration[
             "AdminSeed:Name"
         ];
 
-    var adminPassword =
+    string? adminPassword =
         app.Configuration[
             "AdminSeed:Password"
         ];
@@ -621,7 +640,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 // ==========================================
-// 15. KHỞI ĐỘNG
+// 15. RUN
 // ==========================================
 
 app.Run();

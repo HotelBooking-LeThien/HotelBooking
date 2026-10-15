@@ -1,4 +1,5 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -8,16 +9,51 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.3" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+
+    <!-- JWT Authentication -->
+    <PackageReference
+      Include="Microsoft.AspNetCore.Authentication.JwtBearer"
+      Version="10.0.0" />
+
+    <!-- OpenAPI -->
+    <PackageReference
+      Include="Microsoft.AspNetCore.OpenApi"
+      Version="10.0.3" />
+
+    <PackageReference
+      Include="Microsoft.OpenApi"
+      Version="2.12.2" />
+
+    <!-- Entity Framework Core -->
+    <PackageReference
+      Include="Microsoft.EntityFrameworkCore.Design"
+      Version="10.0.0">
+      <IncludeAssets>
+        runtime; build; native; contentfiles; analyzers; buildtransitive
+      </IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
-    <PackageReference Include="Microsoft.OpenApi" Version="2.12.2" />
-    <PackageReference Include="payOS" Version="2.1.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+
+    <!-- SQL Server: giữ lại cho localhost -->
+    <PackageReference
+      Include="Microsoft.EntityFrameworkCore.SqlServer"
+      Version="10.0.0" />
+
+    <!-- PostgreSQL: Neon Cloud -->
+    <PackageReference
+      Include="Npgsql.EntityFrameworkCore.PostgreSQL"
+      Version="10.0.0" />
+
+    <!-- Thanh toán payOS -->
+    <PackageReference
+      Include="payOS"
+      Version="2.1.0" />
+
+    <!-- Cryptography -->
+    <PackageReference
+      Include="System.Security.Cryptography.Pkcs"
+      Version="10.0.13" />
+
   </ItemGroup>
 
 </Project>

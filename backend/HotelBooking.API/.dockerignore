@@ -1,0 +1,28 @@
+
+# .NET build
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+.vscode/
+.idea/
+
+# Git
+.git/
+.gitignore
+
+# Local secrets
+.env
+.env.*
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/secrets.json
+
+# Logs
+*.log
+logs/
+
+# Files not needed for Docker
+neon-schema.sql
+README.md

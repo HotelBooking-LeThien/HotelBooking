@@ -85,3 +85,8 @@ tmp/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ==========================================
+# 11. GENERATED DATABASE SCRIPTS
+# ==========================================
+backend/HotelBooking.API/neon-schema.sql

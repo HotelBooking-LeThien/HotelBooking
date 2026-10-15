@@ -47,31 +47,80 @@ public class PaymentsController : ControllerBase
     // ==========================================
     // KHÓA THANH TOÁN THEO MÃ BOOKING
     //
-    // Dùng chung cho payOS và AtHotel để
-    // tránh ghi nhận hai lần đồng thời.
+    // SQL SERVER:
+    // sys.sp_getapplock
     //
-    // Chỉ gọi khi đã mở DB transaction.
+    // POSTGRESQL:
+    // pg_advisory_xact_lock
+    //
+    // Gọi sau khi mở database transaction.
+    // Tất cả thao tác thanh toán cho cùng
+    // booking phải dùng chung khóa này.
     // ==========================================
 
     private async Task LockPaymentAsync(int bookingId)
     {
-        string lockName =
-            $"HotelBooking:Payment:{bookingId}";
+        if (bookingId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(bookingId));
+        }
 
-        await _db.Database.ExecuteSqlInterpolatedAsync($@"
-            DECLARE @lockResult INT;
+        if (_db.Database.CurrentTransaction == null)
+        {
+            throw new InvalidOperationException(
+                "Phải mở transaction trước khi khóa thanh toán.");
+        }
 
-            EXEC @lockResult = sys.sp_getapplock
-                @Resource = {lockName},
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 10000;
+        if (_db.Database.IsNpgsql())
+        {
+            // Giới hạn thời gian chờ khóa
+            // trong transaction PostgreSQL.
+            await _db.Database.ExecuteSqlRawAsync(
+                "SET LOCAL lock_timeout = '10s';");
 
-            IF @lockResult < 0
-                THROW 51001,
-                    'Khong the khoa giao dich thanh toan.',
-                    1;
-        ");
+            // Khóa gồm hai số nguyên:
+            // 20261015: namespace riêng cho payment
+            // bookingId: mã đơn cần khóa
+            //
+            // Transaction-level advisory lock
+            // tự giải phóng khi COMMIT/ROLLBACK.
+
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                SELECT pg_advisory_xact_lock(
+                    20261015,
+                    {bookingId}
+                );
+            ");
+
+            return;
+        }
+
+        if (_db.Database.IsSqlServer())
+        {
+            string lockName =
+                $"HotelBooking:Payment:{bookingId}";
+
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                DECLARE @lockResult INT;
+
+                EXEC @lockResult = sys.sp_getapplock
+                    @Resource = {lockName},
+                    @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction',
+                    @LockTimeout = 10000;
+
+                IF @lockResult < 0
+                    THROW 51001,
+                        'Khong the khoa giao dich thanh toan.',
+                        1;
+            ");
+
+            return;
+        }
+
+        throw new NotSupportedException(
+            "Database provider không được hỗ trợ.");
     }
 
     // ==========================================
@@ -118,10 +167,13 @@ public class PaymentsController : ControllerBase
             ?? "http://localhost:5173"
         ).TrimEnd('/');
 
+        // ======================================
+        // MỞ TRANSACTION VÀ KHÓA PAYMENT
+        // ======================================
+
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted
-            );
+                IsolationLevel.ReadCommitted);
 
         await LockPaymentAsync(request.BookingId);
 
@@ -149,7 +201,6 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // QUAN TRỌNG:
         // Chỉ đơn chọn payOS mới được tạo link.
 
         if (booking.PaymentMethod != "PayOS")
@@ -186,8 +237,7 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Tìm link còn được hệ thống ghi nhận
-        // là đang chờ và chưa hết hạn.
+        // Tìm link Pending còn hạn.
 
         var existing = await _db.Payments
             .AsNoTracking()
@@ -219,8 +269,8 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Không phát sinh link mới nếu còn
-        // một giao dịch Pending cần đối soát.
+        // Không phát sinh link mới nếu
+        // còn giao dịch Pending cần đối soát.
 
         bool hasPending = await _db.Payments
             .AnyAsync(p =>
@@ -236,6 +286,8 @@ public class PaymentsController : ControllerBase
                     "Cần đối soát trước khi tạo link mới."
             });
         }
+
+        // Kiểm tra số tiền.
 
         if (booking.TotalAmount <= 0 ||
             booking.TotalAmount > long.MaxValue ||
@@ -274,7 +326,12 @@ public class PaymentsController : ControllerBase
         _db.Payments.Add(payment);
 
         await _db.SaveChangesAsync();
+
         await transaction.CommitAsync();
+
+        // ======================================
+        // GỌI PAYOS SAU KHI LƯU GIAO DỊCH
+        // ======================================
 
         try
         {
@@ -284,9 +341,11 @@ public class PaymentsController : ControllerBase
                     OrderCode = orderCode,
                     Amount = amount,
                     Description = $"HB{booking.Id}",
+
                     ReturnUrl =
                         $"{frontendUrl}/payment-result" +
                         $"?bookingId={booking.Id}",
+
                     CancelUrl =
                         $"{frontendUrl}/payment-cancel" +
                         $"?bookingId={booking.Id}"
@@ -312,6 +371,7 @@ public class PaymentsController : ControllerBase
             {
                 message =
                     "Tạo link thanh toán thành công.",
+
                 bookingId = booking.Id,
                 paymentId = payment.Id,
                 orderCode,
@@ -410,7 +470,7 @@ public class PaymentsController : ControllerBase
         long orderCode = verified.OrderCode;
         long amount = verified.Amount;
 
-        // Lấy BookingId trước khi khóa transaction.
+        // Lấy BookingId trước khi khóa.
 
         var paymentInfo = await _db.Payments
             .AsNoTracking()
@@ -425,7 +485,7 @@ public class PaymentsController : ControllerBase
             .FirstOrDefaultAsync();
 
         // payOS có thể gửi webhook thử nghiệm
-        // khi đăng ký địa chỉ webhook.
+        // trong lúc đăng ký địa chỉ webhook.
 
         if (paymentInfo == null)
         {
@@ -442,10 +502,13 @@ public class PaymentsController : ControllerBase
             });
         }
 
+        // ======================================
+        // TRANSACTION + PAYMENT LOCK
+        // ======================================
+
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted
-            );
+                IsolationLevel.ReadCommitted);
 
         await LockPaymentAsync(paymentInfo.BookingId);
 
@@ -469,7 +532,7 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Xử lý webhook lặp lại an toàn.
+        // Webhook lặp lại không tạo Paid mới.
 
         if (payment.Status == "Paid")
         {
@@ -521,16 +584,17 @@ public class PaymentsController : ControllerBase
 
         var now = DateTime.Now;
 
-        // Không dựa vào URL quay về để ghi Paid.
-        // Webhook đã được xác minh mới được ghi Paid.
+        // Chỉ webhook đã được xác minh
+        // mới có thể ghi trạng thái Paid.
 
         payment.Status = "Paid";
         payment.PaidAt = now;
         payment.UpdatedAt = now;
         payment.ProviderReference = verified.Reference;
 
-        // Nếu đơn đã hủy, ghi nhận tiền thật
-        // nhưng chuyển xử lý hoàn tiền/đối soát riêng.
+        // Nếu booking đã hủy:
+        // ghi nhận tiền đã nhận nhưng không
+        // tự động đổi trạng thái đơn hay hoàn tiền.
 
         if (!bookingCancelled &&
             booking.VoucherId.HasValue)
@@ -575,6 +639,7 @@ public class PaymentsController : ControllerBase
         }
 
         await _db.SaveChangesAsync();
+
         await transaction.CommitAsync();
 
         if (bookingCancelled)
@@ -595,8 +660,6 @@ public class PaymentsController : ControllerBase
     // 3. TRA CỨU TRẠNG THÁI THANH TOÁN
     //
     // POST /api/payments/status
-    //
-    // Giữ rate limit BookingPublic hiện tại.
     // ==========================================
 
     [HttpPost("status")]
@@ -607,7 +670,8 @@ public class PaymentsController : ControllerBase
     {
         if (request == null ||
             request.BookingId <= 0 ||
-            string.IsNullOrWhiteSpace(request.GuestPhone))
+            string.IsNullOrWhiteSpace(
+                request.GuestPhone))
         {
             return BadRequest(new
             {
@@ -648,7 +712,7 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Luôn ưu tiên giao dịch đã Paid.
+        // Ưu tiên Payment Paid trước.
 
         var paidPayment = await _db.Payments
             .AsNoTracking()
@@ -672,19 +736,18 @@ public class PaymentsController : ControllerBase
             bookingStatus = booking.Status,
             paymentMethod = booking.PaymentMethod,
             amount = booking.TotalAmount,
+
             paymentStatus =
                 payment?.Status ?? "Unpaid",
+
             paidAt = payment?.PaidAt
         });
     }
 
     // ==========================================
     // 4. ADMIN / STAFF XÁC NHẬN THU TIỀN
-    // TẠI KHÁCH SẠN
     //
     // POST /api/payments/admin/collect-at-hotel
-    //
-    // Chỉ Admin/Staff có JWT hợp lệ.
     // ==========================================
 
     [HttpPost("admin/collect-at-hotel")]
@@ -692,10 +755,6 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> CollectAtHotel(
         [FromBody] CollectAtHotelRequest request)
     {
-        // --------------------------------------
-        // A. KIỂM TRA DỮ LIỆU GỬI LÊN
-        // --------------------------------------
-
         if (request == null ||
             request.BookingId <= 0)
         {
@@ -721,12 +780,13 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // --------------------------------------
-        // B. XÁC ĐỊNH NHÂN VIÊN THU TIỀN
-        // --------------------------------------
+        // ======================================
+        // XÁC ĐỊNH NHÂN VIÊN TỪ JWT
+        // ======================================
 
-        string? userIdText = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
+        string? userIdText =
+            User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
 
         if (!int.TryParse(
             userIdText,
@@ -740,21 +800,19 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Không lấy người thu tiền từ request.
-        // Chỉ tin vào JWT đã xác thực.
+        // Không nhận ID nhân viên từ request.
 
-        // --------------------------------------
-        // C. MỞ TRANSACTION VÀ KHÓA BOOKING
-        // --------------------------------------
+        // ======================================
+        // TRANSACTION + PAYMENT LOCK
+        // ======================================
 
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted
-            );
+                IsolationLevel.ReadCommitted);
 
         await LockPaymentAsync(request.BookingId);
 
-        // Sau khi có khóa, đọc lại trạng thái thật.
+        // Đọc lại trạng thái booking sau khóa.
 
         var booking = await _db.Bookings
             .FirstOrDefaultAsync(b =>
@@ -769,9 +827,9 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // --------------------------------------
-        // D. KIỂM TRA PHƯƠNG THỨC
-        // --------------------------------------
+        // ======================================
+        // KIỂM TRA HÌNH THỨC THANH TOÁN
+        // ======================================
 
         if (booking.PaymentMethod != "AtHotel")
         {
@@ -783,9 +841,6 @@ public class PaymentsController : ControllerBase
                     "thu tiền tại quầy."
             });
         }
-
-        // Chỉ xác nhận thanh toán cho
-        // đơn còn hợp lệ.
 
         if (booking.Status != "Pending" &&
             booking.Status != "Confirmed" &&
@@ -799,9 +854,6 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Nếu khách đang yêu cầu hủy,
-        // cần xử lý yêu cầu trước khi thu.
-
         if (booking.CancellationReviewStatus ==
             "Pending")
         {
@@ -813,9 +865,9 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // --------------------------------------
-        // E. NGĂN THU TRÙNG
-        // --------------------------------------
+        // ======================================
+        // NGĂN THU TRÙNG
+        // ======================================
 
         bool alreadyPaid = await _db.Payments
             .AnyAsync(p =>
@@ -831,9 +883,6 @@ public class PaymentsController : ControllerBase
                     "Không thể thu tiền lần hai."
             });
         }
-
-        // Nếu có giao dịch chưa giải quyết,
-        // không tự động tạo giao dịch Paid mới.
 
         bool hasPendingPayment = await _db.Payments
             .AnyAsync(p =>
@@ -851,9 +900,9 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // --------------------------------------
-        // F. KIỂM TRA SỐ TIỀN TỪ SQL SERVER
-        // --------------------------------------
+        // ======================================
+        // KIỂM TRA SỐ TIỀN TỪ DATABASE
+        // ======================================
 
         if (booking.TotalAmount <= 0 ||
             booking.TotalAmount > long.MaxValue ||
@@ -867,14 +916,14 @@ public class PaymentsController : ControllerBase
             });
         }
 
-        // Tuyệt đối không lấy số tiền từ React.
+        long amount =
+            (long)booking.TotalAmount;
 
-        long amount = (long)booking.TotalAmount;
         var now = DateTime.Now;
 
-        // --------------------------------------
-        // G. KIỂM TRA VOUCHER TRƯỚC KHI THU
-        // --------------------------------------
+        // ======================================
+        // KIỂM TRA VOUCHER
+        // ======================================
 
         VoucherUsage? voucherUsage = null;
         Voucher? voucher = null;
@@ -915,15 +964,14 @@ public class PaymentsController : ControllerBase
             }
         }
 
-        // --------------------------------------
-        // H. GHI NHẬN THANH TOÁN TẠI QUẦY
-        // --------------------------------------
+        // ======================================
+        // GHI NHẬN THANH TOÁN TẠI QUẦY
+        // ======================================
 
         var payment = new Payment
         {
             BookingId = booking.Id,
 
-            // AtHotel không sử dụng mã payOS.
             PayOSOrderCode = null,
             PayOSPaymentLinkId = null,
             CheckoutUrl = null,
@@ -940,15 +988,17 @@ public class PaymentsController : ControllerBase
 
             ProviderReference = null,
 
-            CollectedByUserId = collectedByUserId,
+            CollectedByUserId =
+                collectedByUserId,
+
             CollectionNote = note
         };
 
         _db.Payments.Add(payment);
 
-        // --------------------------------------
-        // I. CHUYỂN VOUCHER SANG REDEEMED
-        // --------------------------------------
+        // ======================================
+        // CHUYỂN VOUCHER SANG REDEEMED
+        // ======================================
 
         if (voucherUsage != null &&
             voucher != null)
@@ -960,11 +1010,12 @@ public class PaymentsController : ControllerBase
             voucher.UsedCount += 1;
         }
 
-        // --------------------------------------
-        // J. LƯU TOÀN BỘ CÙNG TRANSACTION
-        // --------------------------------------
+        // ======================================
+        // LƯU CÙNG TRANSACTION
+        // ======================================
 
         await _db.SaveChangesAsync();
+
         await transaction.CommitAsync();
 
         _logger.LogInformation(
@@ -1000,9 +1051,6 @@ public class PaymentsController : ControllerBase
 
 // ==========================================
 // DTO XÁC NHẬN THU TIỀN TẠI KHÁCH SẠN
-//
-// Có thể tách sang DTOs/CollectAtHotelRequest.cs
-// sau này, hiện để cùng file cho dễ sao chép.
 // ==========================================
 
 public class CollectAtHotelRequest
