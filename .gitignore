@@ -1,0 +1,87 @@
+
+# ==========================================
+# HOTELBOOKING - ROOT GITIGNORE
+# ==========================================
+
+# ==========================================
+# 1. REACT / VITE / NODE.JS
+# ==========================================
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# ==========================================
+# 2. ENVIRONMENT VARIABLES
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# 3. ASP.NET CORE / .NET
+# ==========================================
+bin/
+obj/
+.vs/
+.vscode/
+TestResults/
+*.user
+*.suo
+*.rsuser
+
+# ==========================================
+# 4. LOCAL APPLICATION SETTINGS
+# ==========================================
+appsettings.Development.json
+appsettings.Testing.json
+appsettings.Production.json
+appsettings.Local.json
+
+# Local launch profiles
+launchSettings.json
+
+# ==========================================
+# 5. SECRETS / CERTIFICATES
+# ==========================================
+secrets/
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+
+# ==========================================
+# 6. SQL SERVER / DATABASE BACKUPS
+# ==========================================
+*.mdf
+*.ldf
+*.bak
+*.bacpac
+*.sqlbak
+
+# ==========================================
+# 7. PROJECT BACKUPS
+# ==========================================
+backup-efcore/
+
+# ==========================================
+# 8. LOGS
+# ==========================================
+logs/
+*.log
+
+# ==========================================
+# 9. TEMPORARY FILES
+# ==========================================
+*.tmp
+temp/
+tmp/
+
+# ==========================================
+# 10. OPERATING SYSTEM
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
