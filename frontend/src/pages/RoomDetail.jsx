@@ -108,7 +108,7 @@ function RoomDetail() {
         />
 
         <p className="text-gray-600">
-          Đang tải thông tin phòng từ SQL Server...
+          Đang tải thông tin phòng, vui lòng chờ!
         </p>
       </main>
     );
@@ -264,12 +264,6 @@ function RoomDetail() {
           <h3 className="mt-9 text-xl font-bold text-slate-900">
             Dịch vụ và tiện ích
           </h3>
-
-          <p className="mt-2 text-sm text-gray-500">
-            Các dịch vụ dưới đây mang tính giới thiệu.
-            Tiện nghi riêng của từng loại phòng chưa
-            được quản lý trong cơ sở dữ liệu.
-          </p>
 
           <div className="mt-4 flex flex-wrap gap-3">
 

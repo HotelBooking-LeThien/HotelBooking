@@ -190,7 +190,7 @@ function Rooms() {
             className="mx-auto mb-4 animate-spin text-amber-600"
           />
 
-          Đang tải danh sách phòng từ SQL Server...
+          Đang tải danh sách phòng, vui lòng chờ!
         </div>
       ) : (
         <>
