@@ -15,7 +15,8 @@ import {
   ArrowLeft,
   LogOut,
   ShieldCheck,
-  ShieldAlert
+  ShieldAlert,
+  Ticket
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -43,6 +44,12 @@ const menu = [
     label: "Quản lý đặt phòng",
     icon: CalendarCheck,
     adminOnly: false
+  },
+  {
+    path: "/admin/vouchers",
+    label: "Quản lý mã giảm giá",
+    icon: Ticket,
+    adminOnly: true
   },
   {
     path: "/admin/users",

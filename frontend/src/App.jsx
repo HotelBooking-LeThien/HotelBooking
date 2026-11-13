@@ -51,6 +51,7 @@ import AdminRooms from "./admin/AdminRooms";
 import AdminBookings from "./admin/AdminBookings";
 import AdminUsers from "./admin/AdminUsers";
 import AdminStaff from "./admin/AdminStaff";
+import AdminVouchers from "./admin/AdminVouchers";
 
 // ==========================================
 // 1. LAYOUT WEBSITE KHÁCH HÀNG
@@ -316,6 +317,15 @@ function App() {
               element={
                 <AdminOnlyGuard>
                   <AdminUsers />
+                </AdminOnlyGuard>
+              }
+            />
+            {/* QUẢN LÝ MÃ GIẢM GIÁ: CHỈ ADMIN */}
+            <Route
+              path="vouchers"
+              element={
+                <AdminOnlyGuard>
+                  <AdminVouchers />
                 </AdminOnlyGuard>
               }
             />
