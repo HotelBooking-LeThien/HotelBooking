@@ -206,11 +206,12 @@ public class VoucherController : ControllerBase
             UsedCount = 0,
             ReservedCount = 0,
 
-            StartAt = ConvertVietnamTimeToUtc(request.StartAt),
-            EndAt = ConvertVietnamTimeToUtc(request.EndAt),
+            StartAt = ToDatabaseDateTime(request.StartAt),
+            EndAt = ToDatabaseDateTime(request.EndAt),
+
 
             IsActive = request.IsActive,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = GetVietnamNowForDatabase()
         };
 
         _db.Vouchers.Add(voucher);
@@ -332,7 +333,7 @@ public class VoucherController : ControllerBase
             });
         }
 
-        var now = DateTime.Now;
+        var now = GetVietnamNowForDatabase();
 
         if (!voucher.IsActive)
         {
@@ -448,21 +449,25 @@ public class VoucherController : ControllerBase
         });
     }
 
-    private static DateTime ConvertVietnamTimeToUtc(DateTime value)
-    {
-        // Nếu dữ liệu đã là UTC thì giữ nguyên
-        if (value.Kind == DateTimeKind.Utc)
-            return value;
+    
+private static DateTime ToDatabaseDateTime(DateTime value)
+{
+    // Giữ nguyên giờ Việt Nam, không chuyển sang UTC
+    return DateTime.SpecifyKind(
+        value,
+        DateTimeKind.Unspecified
+    );
+}
 
-        // Nếu đã có múi giờ Local thì chuyển sang UTC
-        if (value.Kind == DateTimeKind.Local)
-            return value.ToUniversalTime();
+private static DateTime GetVietnamNowForDatabase()
+{
+    // Render chạy UTC, chuyển sang giờ Việt Nam UTC+7
+    // Database dùng timestamp without time zone
+    return DateTime.SpecifyKind(
+        DateTime.UtcNow.AddHours(7),
+        DateTimeKind.Unspecified
+    );
+}
 
-        // Nếu không có múi giờ, hiểu đây là giờ Việt Nam (UTC+7)
-        return DateTime.SpecifyKind(
-            value.AddHours(-7),
-            DateTimeKind.Utc
-        );
-    }
 
 }
