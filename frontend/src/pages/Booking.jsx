@@ -560,7 +560,7 @@ function Booking() {
 
       setError(
 
-        "Vui lòng sử dụng tài khoản Customer hoặc đăng xuất để đặt phòng."
+        "Vui lòng sử dụng tài khoản Khách Hàng hoặc đăng xuất để đặt phòng."
 
       );
 
@@ -795,7 +795,7 @@ const result = await createSqlBooking(
 
       <main className="p-12 text-center">
 
-        Đang tải thông tin phòng từ SQL Server...
+        Đang tải thông tin phòng, vui lòng chờ!
 
       </main>
 
@@ -976,8 +976,7 @@ const result = await createSqlBooking(
               {paymentMethod === "PayOS" ? (
                 <>
                   <p className="mt-3 text-sm text-gray-700">
-                    Đơn chưa được xác nhận thanh toán. Chỉ webhook đã xác minh
-                    và Backend mới xác nhận tiền đã nhận.
+                    Đơn chưa được xác nhận thanh toán.
                   </p>
                   {paymentError && (
                     <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -997,12 +996,7 @@ const result = await createSqlBooking(
                 <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
                   <p className="font-semibold">Bạn dự định thanh toán tại khách sạn.</p>
                   <p className="mt-2">
-                    Đơn đặt phòng vẫn đang chờ khách sạn xác nhận và chưa được
-                    ghi nhận là đã thanh toán. Vui lòng cung cấp mã đặt phòng khi đến.
-                  </p>
-                  <p className="mt-2">
-                    Hình thức thanh toán đã được gửi về Backend khi đặt phòng.
-                    Nhân viên sẽ xác nhận thu tiền tại quầy.
+                    Đơn đặt phòng vẫn đang chờ khách sạn xác nhận. Vui lòng cung cấp mã đặt phòng và số điện thoại khi đến.
                   </p>
                 </div>
               )}
@@ -1674,15 +1668,6 @@ const result = await createSqlBooking(
             </span>
 
           </div>
-
-          <p className="mt-3 text-xs text-gray-500">
-
-            Tổng tiền chính thức được Backend tính
-
-            theo đơn giá trong SQL Server.
-
-          </p>
-
         </aside>
 
       </div>

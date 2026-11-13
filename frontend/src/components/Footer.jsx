@@ -19,10 +19,10 @@ function Footer() {
 
         <div>
           <h3 className="mb-3 font-semibold">Liên hệ</h3>
-          <p>Chủ Doanh Nghiệp: Lê Thị Hà Vy</p>
+          <p>HotelBooking - NLT</p>
           <p>Địa Chỉ: Phường An Phú Đông, Thành phố Hồ Chí Minh</p>
           <p>Email: nguyenlethien01250@gmail.com</p>
-          <p>Điện thoại: +84 335 641 830</p>
+          <p>Điện thoại: +84 335641830</p>
         </div>
       </div>
 

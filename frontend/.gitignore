@@ -1,0 +1,49 @@
+
+# React / Vite
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# ASP.NET Core
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.rsuser
+
+# Local settings
+appsettings.Development.json
+appsettings.Testing.json
+appsettings.Production.json
+appsettings.Local.json
+
+# Secrets
+secrets/
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Database backups
+*.mdf
+*.ldf
+*.bak
+*.bacpac
+
+# Project backups
+backup-efcore/
+
+# Logs
+logs/
+*.log
+
+# System files
+.DS_Store
+Thumbs.db
