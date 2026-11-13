@@ -19,10 +19,14 @@ namespace HotelBooking.API.Controllers;
 public class VoucherController : ControllerBase
 {
     private readonly HotelBookingDbContext _db;
+    private readonly ILogger<VoucherController> _logger;
 
-    public VoucherController(HotelBookingDbContext db)
+    public VoucherController(
+        HotelBookingDbContext db,
+        ILogger<VoucherController> logger)
     {
         _db = db;
+        _logger = logger;
     }
 
     // ==========================================
@@ -215,15 +219,18 @@ public class VoucherController : ControllerBase
         {
             await _db.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
-            // Cũng xử lý trường hợp hai request tạo
-            // cùng mã voucher gần như đồng thời.
-            return Conflict(new
+            // Ghi lại lỗi thực tế để kiểm tra trên Render
+            _logger.LogError(
+                ex,
+                "Database error while creating voucher: {VoucherCode}",
+                code
+            );
+
+            return StatusCode(500, new
             {
-                message =
-                    "Không thể tạo voucher. " +
-                    "Hãy kiểm tra mã có bị trùng hay không."
+                message = "Không thể lưu voucher do lỗi cơ sở dữ liệu."
             });
         }
 
