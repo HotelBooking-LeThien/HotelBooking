@@ -206,11 +206,11 @@ public class VoucherController : ControllerBase
             UsedCount = 0,
             ReservedCount = 0,
 
-            StartAt = request.StartAt,
-            EndAt = request.EndAt,
+            StartAt = ConvertVietnamTimeToUtc(request.StartAt),
+            EndAt = ConvertVietnamTimeToUtc(request.EndAt),
 
             IsActive = request.IsActive,
-            CreatedAt = DateTime.Now
+            CreatedAt = DateTime.UtcNow
         };
 
         _db.Vouchers.Add(voucher);
@@ -447,4 +447,22 @@ public class VoucherController : ControllerBase
             finalAmount
         });
     }
+
+    private static DateTime ConvertVietnamTimeToUtc(DateTime value)
+    {
+        // Nếu dữ liệu đã là UTC thì giữ nguyên
+        if (value.Kind == DateTimeKind.Utc)
+            return value;
+
+        // Nếu đã có múi giờ Local thì chuyển sang UTC
+        if (value.Kind == DateTimeKind.Local)
+            return value.ToUniversalTime();
+
+        // Nếu không có múi giờ, hiểu đây là giờ Việt Nam (UTC+7)
+        return DateTime.SpecifyKind(
+            value.AddHours(-7),
+            DateTimeKind.Utc
+        );
+    }
+
 }
